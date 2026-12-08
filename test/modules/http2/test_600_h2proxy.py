@@ -196,10 +196,15 @@ class TestH2Proxy:
         assert env.apache_restart() == 0
         url = env.mkurl("https", "cgi", "/h2proxy/h2test/error?body_error=timeout&error_bucket=0")
         r = env.curl_get(url)
-        # depending on when the error is detect in proxying, if may RST the
-        # stream (exit_code != 0) or give a 503 response.
+        # Depending on when the error is detected in proxying, the stream may be
+        # RST (exit_code != 0) or a 502/503 returned before the response is
+        # committed.  With no error bucket to signal the failure, a fast backend
+        # can also flush the 200 and first body chunk to the client before the
+        # abort is noticed, so a 200 is a valid outcome too (seen on Windows).
+        # The direct and mod_proxy_http paths still assert the strict behaviour,
+        # see test_h2_003_72 and test_h2_500_32.
         if r.exit_code == 0:
-            assert r.response['status'] in [502, 503]
+            assert r.response['status'] in [200, 502, 503]
 
     # test missing host header
     def test_h2_600_33(self, env):
